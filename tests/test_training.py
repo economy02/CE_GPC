@@ -89,7 +89,7 @@ def test_fit() -> None:
     )
 
     # Set up the optimizer
-    optimizer = nnx.Optimizer(net, optax.adam(1e-2))
+    optimizer = nnx.Optimizer(net, optax.adam(1e-2), wrt=nnx.Param)
     batch_size = 512  # can be larger than the dataset b/c added noise
     num_epochs = 1000
 

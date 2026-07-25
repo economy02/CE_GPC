@@ -50,6 +50,7 @@ if __name__ == "__main__":
             num_iters=10,
             num_envs=128,
             num_epochs=100,
+            num_videos=0,
         )
         policy.save(save_file)
         print(f"Saved policy to {save_file}")

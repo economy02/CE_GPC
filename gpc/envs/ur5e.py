@@ -1,0 +1,259 @@
+from pathlib import Path
+from typing import Sequence
+
+import jax
+import jax.numpy as jnp
+import mujoco
+from hydrax.task_base import Task
+from mujoco import mjx
+
+from gpc.envs import SimulatorState, TrainingEnv
+
+
+class UR5eTask(Task):
+    """UR5e end-effector reaching task."""
+
+    home_qpos = jnp.array([-1.5708, -1.5708, 1.5708, -1.5708, -1.5708, 0.0])
+    home_ctrl = home_qpos
+
+    def __init__(
+        self,
+        model_path: str | Path,
+        planning_horizon: int = 10,
+        sim_steps_per_control_step: int = 1,
+    ) -> None:
+        """Load the MuJoCo model and initialize the task interface."""
+        mj_model = mujoco.MjModel.from_xml_path(str(model_path))
+        super().__init__(
+            mj_model,
+            planning_horizon=planning_horizon,
+            sim_steps_per_control_step=sim_steps_per_control_step,
+            trace_sites=["attachment_site"],
+        )
+        self.eef_site_id = mujoco.mj_name2id(
+            mj_model, mujoco.mjtObj.mjOBJ_SITE, "attachment_site"
+        )
+        self.joint_lower = jnp.array(mj_model.jnt_range[:, 0])
+        self.joint_upper = jnp.array(mj_model.jnt_range[:, 1])
+
+    def running_cost(self, state: mjx.Data, control: jax.Array) -> jax.Array:
+        """Penalize target error, posture, velocity, and control effort."""
+        position_err = self._get_position_err(state)
+        posture_err = state.qpos - self.home_qpos
+        control_err = control - self.home_ctrl
+
+        lower_margin = state.qpos - (self.joint_lower + 0.2)
+        upper_margin = (self.joint_upper - 0.2) - state.qpos
+        joint_limit_cost = jnp.sum(jnp.square(jnp.minimum(lower_margin, 0.0)))
+        joint_limit_cost += jnp.sum(jnp.square(jnp.minimum(upper_margin, 0.0)))
+
+        distance = jnp.linalg.norm(position_err)
+        near_target = jnp.exp(-jnp.square(distance / 0.06))
+
+        position_cost = 170.0 * jnp.sum(jnp.square(position_err))
+        posture_cost = 0.08 * jnp.sum(jnp.square(posture_err))
+        velocity_cost = (0.02 + 0.22 * near_target) * jnp.sum(
+            jnp.square(state.qvel)
+        )
+        control_cost = (0.003 + 0.012 * near_target) * jnp.sum(
+            jnp.square(control_err)
+        )
+        return (
+            position_cost
+            + posture_cost
+            + 2.0 * joint_limit_cost
+            + velocity_cost
+            + control_cost
+        )
+
+    def terminal_cost(self, state: mjx.Data) -> jax.Array:
+        """Penalize terminal target error."""
+        position_err = self._get_position_err(state)
+        return 350.0 * jnp.sum(jnp.square(position_err))
+
+    def _get_position_err(self, state: mjx.Data) -> jax.Array:
+        """Position of the end-effector relative to the target."""
+        eef_pos = state.site_xpos[self.eef_site_id]
+        return eef_pos - state.mocap_pos[0]
+
+
+class UR5eEnv(TrainingEnv):
+    """Training environment for the MuJoCo Menagerie UR5e model."""
+
+    def __init__(
+        self,
+        episode_length: int,
+        model_path: str | Path | None = None,
+        target_pos: Sequence[float] = (-0.10, 0.45, 0.50),
+        waypoints: Sequence[Sequence[float]] | None = None,
+        goal_interval: int = 75,
+        random_targets: bool = False,
+        target_low: Sequence[float] = (-0.28, 0.25, 0.42),
+        target_high: Sequence[float] = (0.08, 0.62, 0.62),
+        target_center: Sequence[float] = (-0.10, 0.45, 0.50),
+        target_radius_min: float = 0.07,
+        target_radius_max: float = 0.16,
+        target_jitter: float = 0.02,
+        success_radius: float = 0.03,
+        success_hold_steps: int = 20,
+    ) -> None:
+        """Set up the UR5e training environment."""
+        if model_path is None:
+            model_path = (
+                Path(__file__).resolve().parents[1]
+                / "models"
+                / "universal_robots_ur5e"
+                / "scene.xml"
+            )
+
+        if waypoints is None:
+            waypoints = [target_pos]
+        self.waypoints = jnp.array(waypoints)
+        self.goal_interval = goal_interval
+        self.target_pos = self.waypoints[0]
+        self.random_targets = random_targets
+        self.target_low = jnp.array(target_low)
+        self.target_high = jnp.array(target_high)
+        self.target_center = jnp.array(target_center)
+        self.target_radius_min = target_radius_min
+        self.target_radius_max = target_radius_max
+        self.target_jitter = target_jitter
+        self.success_radius = success_radius
+        self.success_hold_steps = success_hold_steps
+        super().__init__(
+            task=UR5eTask(model_path=model_path),
+            episode_length=episode_length,
+        )
+
+    def sample_target(self, rng: jax.Array) -> jax.Array:
+        """Sample a target from directional offsets around home."""
+        dir_rng, radius_rng, jitter_rng = jax.random.split(rng, 3)
+        directions = jnp.array(
+            [
+                [1.0, 0.0, 0.0],
+                [-1.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0],
+                [0.0, -1.0, 0.0],
+                [0.0, 0.0, 1.0],
+                [0.0, 0.0, -1.0],
+            ]
+        )
+        direction = directions[jax.random.randint(dir_rng, (), 0, 6)]
+        radius = jax.random.uniform(
+            radius_rng,
+            (),
+            minval=self.target_radius_min,
+            maxval=self.target_radius_max,
+        )
+        jitter = jax.random.uniform(
+            jitter_rng,
+            (3,),
+            minval=-self.target_jitter,
+            maxval=self.target_jitter,
+        )
+        target = self.target_center + radius * direction + jitter
+        return jnp.clip(target, self.target_low, self.target_high)
+
+    def _target_for_step(self, step: int) -> jax.Array:
+        """Return the active waypoint for a simulation step."""
+        waypoint_idx = (step // self.goal_interval) % self.waypoints.shape[0]
+        return self.waypoints[waypoint_idx]
+
+    def reset(self, data: mjx.Data, rng: jax.Array) -> mjx.Data:
+        """Reset the simulator to start a new episode."""
+        rng, pos_rng, vel_rng = jax.random.split(rng, 3)
+
+        qpos_noise = jax.random.uniform(
+            pos_rng,
+            self.task.home_qpos.shape,
+            minval=-0.05,
+            maxval=0.05,
+        )
+        qpos = self.task.home_qpos + qpos_noise
+        qvel = jax.random.uniform(
+            vel_rng,
+            (self.task.model.nv,),
+            minval=-0.02,
+            maxval=0.02,
+        )
+        target = jax.lax.cond(
+            self.random_targets,
+            lambda _: self.sample_target(rng),
+            lambda _: self.target_pos,
+            operand=None,
+        )
+        mocap_pos = data.mocap_pos.at[0].set(target)
+        mocap_quat = data.mocap_quat.at[0].set(jnp.array([1.0, 0.0, 0.0, 0.0]))
+
+        return data.replace(
+            qpos=qpos,
+            qvel=qvel,
+            mocap_pos=mocap_pos,
+            mocap_quat=mocap_quat,
+        )
+
+    def get_obs(self, data: mjx.Data) -> jax.Array:
+        """Observe robot state and end-effector target error."""
+        return jnp.concatenate(
+            [
+                data.qpos - self.task.home_qpos,
+                data.qvel,
+                self.task._get_position_err(data),
+            ]
+        )
+
+    @property
+    def observation_size(self) -> int:
+        """The size of the observation space."""
+        return int(self.task.model.nq + self.task.model.nv + 3)
+
+    def goal_reached(self, state: SimulatorState) -> bool:
+        """Random-target mode updates goals only after close target contact."""
+        return self.random_targets & (
+            state.success_t >= self.success_hold_steps
+        )
+
+    def update_goal(self, data: mjx.Data, rng: jax.Array) -> mjx.Data:
+        """Sample a new target in random-target mode."""
+        mocap_pos = data.mocap_pos.at[0].set(self.sample_target(rng))
+        return data.replace(mocap_pos=mocap_pos)
+
+    def step(self, state: SimulatorState, action: jax.Array) -> SimulatorState:
+        """Take a simulation step and update the active waypoint."""
+        if self.random_targets:
+            stepped_state = jax.lax.cond(
+                self.episode_over(state),
+                lambda _: self._reset_state(state),
+                lambda _: state.replace(
+                    data=mjx.step(
+                        self.task.model, state.data.replace(ctrl=action)
+                    ),
+                    t=state.t + 1,
+                    goal_t=state.goal_t + 1,
+                ),
+                operand=None,
+            )
+            position_err = self.task._get_position_err(stepped_state.data)
+            is_success = jnp.linalg.norm(position_err) < self.success_radius
+            next_state = stepped_state.replace(
+                success_t=jnp.where(is_success, stepped_state.success_t + 1, 0)
+            )
+            return jax.lax.cond(
+                self.goal_reached(next_state),
+                lambda _: self._update_goal(next_state),
+                lambda _: next_state,
+                operand=None,
+            )
+
+        next_state = super().step(state, action)
+        mocap_pos = jax.lax.cond(
+            self.random_targets,
+            lambda _: next_state.data.mocap_pos,
+            lambda _: next_state.data.mocap_pos.at[0].set(
+                self._target_for_step(next_state.t)
+            ),
+            operand=None,
+        )
+        return next_state.replace(
+            data=next_state.data.replace(mocap_pos=mocap_pos)
+        )

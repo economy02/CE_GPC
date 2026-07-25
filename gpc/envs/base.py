@@ -15,11 +15,15 @@ class SimulatorState:
     Attributes:
         data: The mjx simulator data.
         t: The current time step.
+        goal_t: The number of steps since the current sub-goal was set.
+        success_t: The number of consecutive successful sub-goal steps.
         rng: The random number generator key.
     """
 
     data: mjx.Data
     t: int
+    goal_t: int
+    success_t: int
     rng: jax.Array
 
 
@@ -41,7 +45,11 @@ class TrainingEnv(ABC):
     def init_state(self, rng: jax.Array) -> SimulatorState:
         """Initialize the simulator state."""
         state = SimulatorState(
-            data=mjx.make_data(self.task.model), t=0, rng=rng
+            data=mjx.make_data(self.task.model),
+            t=0,
+            goal_t=0,
+            success_t=0,
+            rng=rng,
         )
         return self._reset_state(state)
 
@@ -91,13 +99,13 @@ class TrainingEnv(ABC):
         rng, reset_rng = jax.random.split(state.rng)
         data = self.reset(state.data, reset_rng)
         data = mjx.forward(self.task.model, data)  # update sensor data
-        return SimulatorState(data=data, t=0, rng=rng)
+        return SimulatorState(data=data, t=0, goal_t=0, success_t=0, rng=rng)
 
     def _update_goal(self, state: SimulatorState) -> SimulatorState:
         """Update the goal state during the middle of an episode."""
         rng, goal_rng = jax.random.split(state.rng)
         data = self.update_goal(state.data, goal_rng)
-        return state.replace(data=data, rng=rng)
+        return state.replace(data=data, goal_t=0, success_t=0, rng=rng)
 
     def _get_observation(self, state: SimulatorState) -> jax.Array:
         """Get the observation from the simulator state."""
@@ -144,6 +152,7 @@ class TrainingEnv(ABC):
             lambda _: state.replace(
                 data=mjx.step(self.task.model, state.data.replace(ctrl=action)),
                 t=state.t + 1,
+                goal_t=state.goal_t + 1,
             ),
             operand=None,
         )

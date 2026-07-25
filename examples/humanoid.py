@@ -35,10 +35,10 @@ if __name__ == "__main__":
         # Train the policy and save it to a file
         ctrl = MPPI(
             env.task,
-            num_samples=32,
+            num_samples=8,
             noise_level=1.0,
             temperature=0.1,
-            num_randomizations=2,
+            num_randomizations=1,
         )
         net = DenoisingCNN(
             action_size=env.task.model.nu,
@@ -52,14 +52,15 @@ if __name__ == "__main__":
             env,
             ctrl,
             net,
-            num_policy_samples=32,
+            num_policy_samples=8,
             log_dir="/tmp/gpc_humanoid",
-            num_epochs=10,
-            num_iters=50,
-            num_envs=128,
-            num_videos=2,
+            num_epochs=3,
+            num_iters=5,
+            num_envs=16,
+            num_videos=0,
             checkpoint_every=1,
             strategy="best",
+            stop_file="/tmp/stop_humanoid",
         )
         policy.save(save_file)
         print(f"Saved policy to {save_file}")

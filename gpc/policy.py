@@ -79,6 +79,12 @@ class Policy:
         # Normalize the observation, but don't update the stored statistics
         y = self.normalizer(y, use_running_average=True)
 
+        # Convert the warm-start sequence from physical action units to the
+        # normalized action space used by the flow model.
+        mean = (self.u_max + self.u_min) / 2
+        scale = (self.u_max - self.u_min) / 2
+        prev = (prev - mean) / scale
+
         # Set the initial sample
         warm_start_level = jnp.clip(warm_start_level, 0.0, 1.0)
         noise = jax.random.normal(rng, prev.shape)
@@ -99,8 +105,6 @@ class Policy:
         )
 
         # Rescale actions from [-1, 1] to [u_min, u_max]
-        mean = (self.u_max + self.u_min) / 2
-        scale = (self.u_max - self.u_min) / 2
         U = U * scale + mean
 
         return U

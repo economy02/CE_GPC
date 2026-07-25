@@ -20,16 +20,37 @@ if __name__ == "__main__":
     subparsers = parser.add_subparsers(
         dest="task", help="What to do (choose one)"
     )
-    subparsers.add_parser("train", help="Train (and save) a generative policy")
-    subparsers.add_parser("test", help="Test a generative policy")
-    subparsers.add_parser(
+    train_parser = subparsers.add_parser(
+        "train", help="Train (and save) a generative policy"
+    )
+    train_parser.add_argument("--num-iters", type=int, default=50)
+    train_parser.add_argument("--num-envs", type=int, default=256)
+    train_parser.add_argument("--num-epochs", type=int, default=100)
+    train_parser.add_argument("--num-videos", type=int, default=0)
+    train_parser.add_argument(
+        "--log-dir", default="/tmp/gpc_double_cart_pole"
+    )
+    train_parser.add_argument(
+        "--save-file", default="/tmp/double_cart_pole_policy.pkl"
+    )
+
+    test_parser = subparsers.add_parser(
+        "test", help="Test a generative policy"
+    )
+    test_parser.add_argument(
+        "--policy", default="/tmp/double_cart_pole_policy.pkl"
+    )
+
+    sample_parser = subparsers.add_parser(
         "sample", help="Bootstrap sampling-based MPC with a generative policy"
+    )
+    sample_parser.add_argument(
+        "--policy", default="/tmp/double_cart_pole_policy.pkl"
     )
     args = parser.parse_args()
 
     # Set up the environment and save file
     env = DoubleCartPoleEnv(episode_length=400)
-    save_file = "/tmp/double_cart_pole_policy.pkl"
 
     if args.task == "train":
         # Train the policy and save it to a file
@@ -46,25 +67,25 @@ if __name__ == "__main__":
             ctrl,
             net,
             num_policy_samples=16,
-            log_dir="/tmp/gpc_double_cart_pole",
-            num_iters=50,
-            num_envs=256,
-            num_epochs=100,
+            log_dir=args.log_dir,
+            num_iters=args.num_iters,
+            num_envs=args.num_envs,
+            num_epochs=args.num_epochs,
             checkpoint_every=5,
-            num_videos=4,
+            num_videos=args.num_videos,
         )
-        policy.save(save_file)
-        print(f"Saved policy to {save_file}")
+        policy.save(args.save_file)
+        print(f"Saved policy to {args.save_file}")
 
     elif args.task == "test":
         # Load the policy from a file and test it interactively
-        print(f"Loading policy from {save_file}")
-        policy = Policy.load(save_file)
+        print(f"Loading policy from {args.policy}")
+        policy = Policy.load(args.policy)
         test_interactive(env, policy, inference_timestep=0.1)
 
     elif args.task == "sample":
         # Use the policy to bootstrap sampling-based MPC
-        policy = Policy.load(save_file)
+        policy = Policy.load(args.policy)
         ctrl = BootstrappedPredictiveSampling(
             policy,
             env.get_obs,
