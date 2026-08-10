@@ -1,118 +1,98 @@
-# Generative Predictive Control
+# Manipulator Cross-Embodiment GPC Workspace
 
-This repository contains code for the paper ["Generative Predictive Control: Flow
-Matching Policies for Dynamic and Difficult-to-Demonstrate Tasks"](https://arxiv.org/abs/2502.13406)
-by Vince Kurtz and Joel Burdick. [Video summary](https://youtu.be/mjL7CF877Ow).
+This workspace is focused on the current manipulator cross-embodiment research
+direction:
 
-This includes code for training and testing flow-matching policies on each of
-the robot systems shown below:
+```text
+robot-specific MPPI/SPC teacher
+-> common task-space trajectory dataset
+-> shared Flow Matching policy
+-> robot-specific MPPI/SPC executor
+```
 
-[<img src="img/cart_pole.png" width="130">](examples/cart_pole.py)
-[<img src="img/double_cart_pole.png" width="130">](examples/double_cart_pole.py)
-[<img src="img/pusht.png" width="130">](examples/pusht.py)
-[<img src="img/walker.png" width="130">](examples/walker.py)
-[<img src="img/crane.png" width="130">](examples/crane.py)
-[<img src="img/humanoid.png" width="130">](examples/humanoid.py)
+The primary shared trajectory representation is:
 
-Generative Predictive Control (GPC) is a supervised learning framework for
-training flow-matching policies on tasks that are difficult to demonstrate but
-easy to simulate. GPC alternates between generating training data with
-[sampling-based predictive control](https://github.com/vincekurtz/hydrax),
-fitting a generative model to the data, and using the generative model to
-improve the sampling distribution.
+```text
+Y_k = p_EE,t+k - p_EE,t
+```
 
-<div align="center">
-<img src="img/summary.png" width="500">
-</div>
+where `p_EE` is computed from the MuJoCo/MJX model loaded from MJCF.
 
-## Install (Conda)
+## Active Files
 
-Clone and create the conda env (first time only):
+Research notes:
+
+```text
+research/Paper_idea_summary.md
+research/ROADMAP.md
+research/HARNESS_PLAN.md
+research/EXPERIMENT_LOG.md
+research/CB_README.md
+research/DESIGN.md
+```
+
+Manipulator examples and harnesses:
+
+```text
+examples/lite6.py
+examples/ur5e.py
+examples/franka.py
+examples/evaluate_teacher_mppi.py
+examples/evaluate_spc.py
+examples/cross_transfer_lite6_to_franka.py
+examples/record_manipulator.py
+examples/plot_manipulator_training.py
+```
+
+Core implementation:
+
+```text
+gpc/envs/lite6.py
+gpc/envs/ur5e.py
+gpc/envs/franka.py
+gpc/training.py
+gpc/testing.py
+gpc/sampling.py
+gpc/policy.py
+gpc/architectures.py
+```
+
+Robot models:
+
+```text
+gpc/models/ufactory_lite6/
+gpc/models/universal_robots_ur5e/
+gpc/models/franka_emika_panda/
+```
+
+## Archived Reference Material
+
+Original GPC examples, images, and old experiment outputs were moved to:
+
+```text
+archive/upstream_gpc/
+archive/reference_outputs/
+```
+
+These files are kept for reference, but they are not part of the current
+first-pass manipulator cross-embodiment workflow.
+
+## First Harness
+
+Teacher MPPI evaluation:
+
 ```bash
-git clone https://github.com/vincekurtz/gpc.git
-cd gpc
-conda env create -f environment.yml
+XLA_PYTHON_CLIENT_PREALLOCATE=false \
+MUJOCO_GL=egl \
+MPLCONFIGDIR=/tmp/mpl \
+python examples/evaluate_teacher_mppi.py \
+  --robot lite6 \
+  --episodes 1 \
+  --max-steps 40 \
+  --num-samples 64 \
+  --planning-horizon 8 \
+  --success-hold-steps 1 \
+  --progress-every 5 \
+  --replan-every 10
 ```
 
-Enter the conda env:
-
-```bash
-conda activate gpc
-```
-
-Install the package and dependencies:
-
-```bash
-pip install -e .
-```
-
-## Examples
-
-Various examples can be found in the [`examples`](examples) directory. For
-example, to train a cart-pole swingup policy using GPC, run:
-
-```bash
-python examples/cart_pole.py train
-```
-
-This will train a flow-matching policy and save it to
-`/tmp/cart_pole_policy.pkl`. To run an interactive simulation with the trained
-policy, run
-
-```bash
-python examples/cart_pole.py test
-```
-
-To see other command-line options, run
-
-```bash
-python examples/cart_pole.py --help
-```
-
-## Using a Different Robot Model
-
-To try GPC on your own robot or task, you will need to:
-
-1. Define a [Hydrax
-   task](https://github.com/vincekurtz/hydrax?tab=readme-ov-file#design-your-own-task)
-   that encodes the cost function and system dynamics.
-2. Define a training environment that inherits from
-   [`gpc.envs.base.TrainingEnv`](gpc/envs/base.py). This must implement the
-   `reset`, `get_obs`, and `observation_size` methods. For example:
-
-```python
-class MyCustomEnv(TrainingEnv):
-    def __init__(self):
-        super().__init__(task=MyCustomHydraxTask(), episode_length=100)
-
-    def reset(self, data: mjx.Data, rng: jax.Array) -> mjx.Data:
-        """Reset the simulator to start a new episode."""
-        ...
-        return new_data
-
-    def get_obs(self, data: mjx.Data) -> jax.Array:
-        """Get the observation from the simulator."""
-        ...
-        return jax.array([obs1, obs2, ...])
-
-    @property
-    def observation_size(self) -> int:
-        """Return the size of the observation vector."""
-        ...
-```
-
-Then you should be able to run `gpc.training.train` to train a flow-matching
-policy, and `gpc.testing.test_interactive` to run an interactive simulation with
-the trained policy. See the environments in [`gpc.envs`](gpc/envs) for examples
-and additional details.
-
-## Citation
-
-```bibtex
-@article{kurtz2025generative,
-  title={Generative Predictive Control: Flow Matching Policies for Dynamic and Difficult-to-Demonstrate Task},
-  author={Kurtz, Vince and Burdick, Joel},
-  journal={arXiv preprint arXiv:2502.13406},
-  year={2025},
-}
-```

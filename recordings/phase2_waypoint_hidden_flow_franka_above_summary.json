@@ -1,0 +1,25 @@
+{
+  "final_train_loss": 0.11061306297779083,
+  "generated_metrics": {
+    "mean_final_distance": 0.06608730554580688,
+    "mean_goal_cosine": 0.697629988193512,
+    "mean_improvement": 0.02308516949415207,
+    "mean_start_distance": 0.08917248249053955,
+    "positive_improvement_fraction": 0.8947368421052632
+  },
+  "horizon": 15,
+  "obs_size": 9,
+  "robots": [
+    "franka"
+  ],
+  "target_metrics": {
+    "mean_final_distance": 0.06793706864118576,
+    "mean_goal_cosine": 0.6942209601402283,
+    "mean_improvement": 0.02123541198670864,
+    "mean_start_distance": 0.08917248249053955,
+    "positive_improvement_fraction": 0.9298245614035088
+  },
+  "train_size": 321,
+  "val_size": 57,
+  "y_scale": 0.08675868064165115
+}

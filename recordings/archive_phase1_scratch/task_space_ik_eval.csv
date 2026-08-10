@@ -1,0 +1,2 @@
+robot,episode,success,reached_at,initial_distance,min_distance,final_distance,path_length,control_delta_sum,diverged,flow_calls
+franka,0,True,67,0.1315711327569099,0.028606696008040673,0.028606696008040673,0.14479797124053537,3.1105461643549868,False,14

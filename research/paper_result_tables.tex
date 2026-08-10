@@ -1,0 +1,52 @@
+\begin{table}[t]
+\centering
+\caption{Phase 1 reaching transfer. Goal+MPPI remains the strongest baseline on simple reaching.}
+\label{tab:phase1_reaching}
+\begin{tabular}{llcc}
+\toprule
+Target & Method & Success (\%) & Final Error (cm) \\
+\midrule
+Lite6 & Goal+MPPI & 100 & 4.60 \\
+Lite6 & Zero-shot Flow+MPPI & 40 & 11.17 \\
+Lite6 & Few-shot20 Flow+MPPI & 50 & 9.51 \\
+Lite6 & Balanced160 Flow+MPPI & 60 & 7.78 \\
+Franka & Goal+MPPI & 100 & 2.02 \\
+Franka & Zero-shot Flow+MPPI & 85 & 6.42 \\
+Franka & Few-shot20 Flow+MPPI & 75 & 11.90 \\
+Franka & Balanced160 Flow+MPPI & 90 & 4.62 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{True zero-shot above-prior transfer. Positive waypoint advantage means the Flow reference passes closer to the hidden above-goal waypoint than a straight line.}
+\label{tab:phase2_ab_zero_shot}
+\begin{tabular}{lllcccc}
+\toprule
+ID & Train & Test & Scale & WP Adv. (cm) & Positive (\%) & Max z (cm) \\
+\midrule
+A1 & UR5e above & Franka & 1.0 & -6.75 & 4 & -1.80 \\
+A2 & UR5e above & Franka & 2.5 & -10.07 & 4 & -3.23 \\
+A3 & UR5e above & Franka & 5.0 & -19.63 & 0 & -5.60 \\
+B1 & Franka above & UR5e & 1.0 & 0.65 & 54 & 11.35 \\
+B2 & Franka above & UR5e & 2.5 & -7.37 & 2 & 30.02 \\
+B3 & Franka above & UR5e & 5.0 & -12.67 & 2 & 61.16 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{Hidden-waypoint prior comparison on Franka. Balanced above-prior training gives the clearest implicit path prior.}
+\label{tab:phase2_prior_comparison}
+\begin{tabular}{lcccc}
+\toprule
+Method & WP Adv. (cm) & Positive (\%) & Max z (cm) & Final Dist. (cm) \\
+\midrule
+Direct baseline & 0.00 & -- & 2.33 & 0.00 \\
+Mixed prior & 0.25 & 48 & 6.04 & 15.60 \\
+Balanced above-prior & 1.25 & 64 & 12.65 & 16.16 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,15 @@
+{
+  "summaries": [
+    {
+      "elapsed_sec": 108.46075829400434,
+      "episode_success_rate": 1.0,
+      "episodes": 20,
+      "mean_best_final_distance": 0.0748264342546463,
+      "mean_cost": 7.9372124671936035,
+      "mean_episode_final_distance": 0.04811219498515129,
+      "mean_start_distance": 0.0847153514623642,
+      "robot": "lite6",
+      "samples": 316
+    }
+  ]
+}

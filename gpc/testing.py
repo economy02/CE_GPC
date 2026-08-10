@@ -13,6 +13,18 @@ from gpc.envs import TrainingEnv
 from gpc.policy import Policy
 
 
+def _warm_start_controller_params(
+    params: object, action_sequence: jax.Array
+) -> object:
+    """Seed controller sampling around the robot's current control state."""
+    if hasattr(params, "mean"):
+        return params.replace(mean=action_sequence)
+    if hasattr(params, "base_params") and hasattr(params.base_params, "mean"):
+        base_params = params.base_params.replace(mean=action_sequence)
+        return params.replace(base_params=base_params)
+    return params
+
+
 def _sample_interactive_target(env: TrainingEnv) -> np.ndarray:
     """Sample a random interactive target using env workspace settings."""
     target_low = np.array(env.target_low)
@@ -86,6 +98,7 @@ def test_interactive(
     mj_data: mujoco.MjData = None,
     inference_timestep: float = 0.1,
     warm_start_level: float = 1.0,
+    max_action_delta: float | None = None,
 ) -> None:
     """Test a GPC policy with an interactive simulation.
 
@@ -95,6 +108,7 @@ def test_interactive(
         mj_data: The initial state for the simulation.
         inference_timestep: The timestep dt to use for flow matching inference.
         warm_start_level: The warm start level to use for the policy.
+        max_action_delta: Optional per-step action slew-rate limit.
     """
     rng = jax.random.key(0)
     task = env.task
@@ -143,7 +157,15 @@ def test_interactive(
                 inference_start = time.time()
                 rng, policy_rng = jax.random.split(rng)
                 actions = jit_policy(actions, obs, policy_rng)
-                mj_data.ctrl[:] = actions[0]
+                action = actions[0]
+                if max_action_delta is not None:
+                    action = jnp.clip(
+                        action,
+                        jnp.array(mj_data.ctrl) - max_action_delta,
+                        jnp.array(mj_data.ctrl) + max_action_delta,
+                    )
+                    actions = actions.at[0].set(action)
+                mj_data.ctrl[:] = action
 
                 inference_time = time.time() - inference_start
                 obs_time = inference_start - st
@@ -184,6 +206,10 @@ def run_sampling_interactive(
         mocap_pos=mj_data.mocap_pos, mocap_quat=mj_data.mocap_quat
     )
     params = controller.init_params()
+    params = _warm_start_controller_params(
+        params,
+        jnp.tile(jnp.array(mj_data.ctrl), (env.task.planning_horizon, 1)),
+    )
     jit_optimize = jax.jit(controller.optimize, donate_argnums=(1,))
 
     print("Jitting the controller...")

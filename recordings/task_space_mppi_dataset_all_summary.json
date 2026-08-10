@@ -1,0 +1,37 @@
+{
+  "summaries": [
+    {
+      "elapsed_sec": 90.41373756599933,
+      "episode_success_rate": 1.0,
+      "episodes": 20,
+      "mean_best_final_distance": 0.05386068671941757,
+      "mean_cost": 7.04388952255249,
+      "mean_episode_final_distance": 0.021409984678030014,
+      "mean_start_distance": 0.09191082417964935,
+      "robot": "franka",
+      "samples": 160
+    },
+    {
+      "elapsed_sec": 75.51874612500251,
+      "episode_success_rate": 0.3691588785046729,
+      "episodes": 20,
+      "mean_best_final_distance": 0.06794292479753494,
+      "mean_cost": 7.171603679656982,
+      "mean_episode_final_distance": 0.03616481274366379,
+      "mean_start_distance": 0.07760114967823029,
+      "robot": "lite6",
+      "samples": 428
+    },
+    {
+      "elapsed_sec": 110.5033301789972,
+      "episode_success_rate": 1.0,
+      "episodes": 20,
+      "mean_best_final_distance": 0.061275217682123184,
+      "mean_cost": 7.651937007904053,
+      "mean_episode_final_distance": 0.02513033337891102,
+      "mean_start_distance": 0.07854825258255005,
+      "robot": "ur5e",
+      "samples": 288
+    }
+  ]
+}

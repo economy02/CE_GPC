@@ -1,0 +1,28 @@
+{
+  "above_height": 0.08,
+  "obs_schema": [
+    "current_ee",
+    "waypoint",
+    "goal",
+    "waypoint-current_ee",
+    "goal-current_ee",
+    "phase"
+  ],
+  "planning_horizon": 15,
+  "summaries": [
+    {
+      "divergence_rate": 0.0,
+      "elapsed_sec": 59.230351996000536,
+      "episodes": 20,
+      "goal_success_rate": 1.0,
+      "mean_final_goal_distance": 0.034925830674851194,
+      "phase0_samples": 188,
+      "phase1_samples": 190,
+      "robot": "franka",
+      "samples": 378,
+      "waypoint_success_rate": 1.0
+    }
+  ],
+  "task": "waypoint_reaching",
+  "waypoint_mode": "above-goal"
+}

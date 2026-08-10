@@ -1,0 +1,10 @@
+{
+  "mean_flow_final_goal_distance": 0.16740873253456093,
+  "mean_flow_max_z_above_goal": 0.11345388458996453,
+  "mean_flow_min_waypoint_distance": 0.05973850696362206,
+  "mean_line_max_z_above_goal": 0.018090094227244703,
+  "mean_line_min_waypoint_distance": 0.06619969045579759,
+  "mean_waypoint_advantage": 0.006461183492175525,
+  "positive_waypoint_advantage_rate": 0.54,
+  "samples": 50.0
+}

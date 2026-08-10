@@ -3,12 +3,12 @@ import argparse
 import mujoco
 import numpy as np
 from flax import nnx
-from hydrax.algs import PredictiveSampling
+from hydrax.algs import MPPI, PredictiveSampling
 
-from gpc.architectures import DenoisingMLP
+from gpc.architectures import DenoisingCNN, DenoisingMLP
 from gpc.envs import Lite6Env
 from gpc.policy import Policy
-from gpc.sampling import BootstrappedPredictiveSampling
+from gpc.sampling import BootstrappedMPPI, BootstrappedPredictiveSampling
 from gpc.testing import (
     _sample_interactive_target,
     run_sampling_interactive,
@@ -26,6 +26,19 @@ if __name__ == "__main__":
         metavar=("X", "Y", "Z"),
         default=(0.28, 0.0, 0.46),
         help="Fixed end-effector target position",
+    )
+    target_parser.add_argument(
+        "--target-offset",
+        type=float,
+        nargs=3,
+        metavar=("DX", "DY", "DZ"),
+        default=None,
+        help="Target offset from the home-pose end-effector position",
+    )
+    target_parser.add_argument(
+        "--fixed-reach",
+        action="store_true",
+        help="Use deterministic home reset and a single fixed reaching target",
     )
     target_parser.add_argument(
         "--waypoints",
@@ -102,6 +115,18 @@ if __name__ == "__main__":
         help="Uniform XYZ jitter added to directional random targets",
     )
     target_parser.add_argument(
+        "--qpos-noise-scale",
+        type=float,
+        default=0.04,
+        help="Uniform joint-position reset noise scale in radians",
+    )
+    target_parser.add_argument(
+        "--qvel-noise-scale",
+        type=float,
+        default=0.015,
+        help="Uniform joint-velocity reset noise scale",
+    )
+    target_parser.add_argument(
         "--goal-interval",
         type=int,
         default=75,
@@ -118,6 +143,12 @@ if __name__ == "__main__":
         type=int,
         default=150,
         help="Training episode length in simulation steps",
+    )
+    target_parser.add_argument(
+        "--planning-horizon",
+        type=int,
+        default=20,
+        help="Number of control knots optimized by the sampling controller",
     )
     target_parser.add_argument(
         "--num-iters",
@@ -162,10 +193,34 @@ if __name__ == "__main__":
         help="Policy optimizer learning rate",
     )
     target_parser.add_argument(
+        "--policy-net",
+        choices=["mlp", "cnn"],
+        default="cnn",
+        help="Policy architecture used for training",
+    )
+    target_parser.add_argument(
         "--noise-level",
         type=float,
-        default=0.25,
+        default=0.08,
         help="Sampling-based MPC action noise level",
+    )
+    target_parser.add_argument(
+        "--temperature",
+        type=float,
+        default=0.08,
+        help="MPPI soft-min temperature",
+    )
+    target_parser.add_argument(
+        "--controller",
+        choices=["mppi", "predictive"],
+        default="mppi",
+        help="Sampling-based controller used for train/spc/sample",
+    )
+    target_parser.add_argument(
+        "--exploration-noise-level",
+        type=float,
+        default=0.0,
+        help="Gaussian action noise added during training rollouts",
     )
     target_parser.add_argument(
         "--checkpoint-every",
@@ -183,6 +238,30 @@ if __name__ == "__main__":
         "--save-file",
         default="/tmp/lite6_policy.pkl",
         help="Path used to save or load the policy",
+    )
+    target_parser.add_argument(
+        "--max-action-delta",
+        type=float,
+        default=None,
+        help="Optional per-step action change limit for policy-only testing",
+    )
+    target_parser.add_argument(
+        "--inference-timestep",
+        type=float,
+        default=0.05,
+        help="Flow integration step size for policy-only testing",
+    )
+    target_parser.add_argument(
+        "--test-warm-start-level",
+        type=float,
+        default=1.0,
+        help="Warm-start level for policy-only testing",
+    )
+    target_parser.add_argument(
+        "--warm-start-level",
+        type=float,
+        default=0.9,
+        help="Warm-start level for policy samples in bootstrapped controllers",
     )
 
     parser = argparse.ArgumentParser(
@@ -205,10 +284,23 @@ if __name__ == "__main__":
         help="Bootstrap sampling-based MPC with a generative policy",
         parents=[target_parser],
     )
+    subparsers.add_parser(
+        "spc",
+        help="Run sampling-based MPC without a learned policy",
+        parents=[target_parser],
+    )
     args = parser.parse_args()
+
+    if args.fixed_reach:
+        args.random_targets = False
+        args.qpos_noise_scale = 0.0
+        args.qvel_noise_scale = 0.0
+        args.success_hold_steps = 1
 
     waypoints = None
     if args.waypoints is not None:
+        if args.target_offset is not None:
+            raise ValueError("--waypoints and --target-offset are exclusive.")
         if len(args.waypoints) % 3 != 0:
             raise ValueError("--waypoints must contain complete XYZ triples.")
         waypoints = np.array(args.waypoints).reshape((-1, 3))
@@ -216,7 +308,9 @@ if __name__ == "__main__":
     # Set up the environment and save file
     env = Lite6Env(
         episode_length=args.episode_length,
+        planning_horizon=args.planning_horizon,
         target_pos=args.target,
+        target_offset=args.target_offset,
         waypoints=waypoints,
         goal_interval=args.goal_interval,
         random_targets=args.random_targets,
@@ -226,8 +320,16 @@ if __name__ == "__main__":
         target_radius_min=args.target_radius_min,
         target_radius_max=args.target_radius_max,
         target_jitter=args.target_jitter,
+        qpos_noise_scale=args.qpos_noise_scale,
+        qvel_noise_scale=args.qvel_noise_scale,
         success_radius=args.success_radius,
         success_hold_steps=args.success_hold_steps,
+    )
+    print(
+        "Fixed target setup: "
+        f"home_eef={np.array(env.home_eef_pos())}, "
+        f"target={np.array(env.target_pos)}, "
+        f"offset={np.array(env.target_pos - env.home_eef_pos())}"
     )
     if args.goal_hold_sec is not None:
         timestep = env.task.mj_model.opt.timestep
@@ -259,18 +361,40 @@ if __name__ == "__main__":
         mujoco.mj_forward(env.task.mj_model, mj_data)
         return mj_data
 
-    if args.task == "train":
-        # Train the policy and save it to a file
-        ctrl = PredictiveSampling(
+    def make_controller():
+        """Create the configured sampling-based controller."""
+        if args.controller == "mppi":
+            return MPPI(
+                env.task,
+                num_samples=args.num_samples,
+                noise_level=args.noise_level,
+                temperature=args.temperature,
+                num_randomizations=1,
+            )
+        return PredictiveSampling(
             env.task, num_samples=args.num_samples, noise_level=args.noise_level
         )
-        net = DenoisingMLP(
-            action_size=env.task.model.nu,
-            observation_size=env.observation_size,
-            horizon=env.task.planning_horizon,
-            hidden_layers=[128, 128],
-            rngs=nnx.Rngs(0),
-        )
+
+    if args.task == "train":
+        # Train the policy and save it to a file
+        ctrl = make_controller()
+        if args.policy_net == "cnn":
+            net = DenoisingCNN(
+                action_size=env.task.model.nu,
+                observation_size=env.observation_size,
+                horizon=env.task.planning_horizon,
+                feature_dims=(128, 128, 128),
+                timestep_embedding_dim=64,
+                rngs=nnx.Rngs(0),
+            )
+        else:
+            net = DenoisingMLP(
+                action_size=env.task.model.nu,
+                observation_size=env.observation_size,
+                horizon=env.task.planning_horizon,
+                hidden_layers=[128, 128],
+                rngs=nnx.Rngs(0),
+            )
         policy = train(
             env,
             ctrl,
@@ -283,6 +407,7 @@ if __name__ == "__main__":
             batch_size=args.batch_size,
             num_epochs=args.num_epochs,
             checkpoint_every=args.checkpoint_every,
+            exploration_noise_level=args.exploration_noise_level,
             num_videos=0,
             strategy=args.strategy,
         )
@@ -293,20 +418,46 @@ if __name__ == "__main__":
         # Load the policy from a file and test it interactively
         print(f"Loading policy from {save_file}")
         policy = Policy.load(save_file)
-        test_interactive(env, policy, make_initial_data())
+        test_interactive(
+            env,
+            policy,
+            make_initial_data(),
+            inference_timestep=args.inference_timestep,
+            warm_start_level=args.test_warm_start_level,
+            max_action_delta=args.max_action_delta,
+        )
 
     elif args.task == "sample":
         # Use the policy to bootstrap sampling-based MPC
         policy = Policy.load(save_file)
-        ctrl = BootstrappedPredictiveSampling(
-            policy,
-            observation_fn=env.get_obs,
-            num_policy_samples=args.num_policy_samples,
-            warm_start_level=0.8,
-            task=env.task,
-            num_samples=args.num_samples,
-            noise_level=args.noise_level,
-        )
+        if args.controller == "mppi":
+            ctrl = BootstrappedMPPI(
+                policy,
+                observation_fn=env.get_obs,
+                num_policy_samples=args.num_policy_samples,
+                warm_start_level=args.warm_start_level,
+                task=env.task,
+                num_samples=args.num_samples,
+                noise_level=args.noise_level,
+                temperature=args.temperature,
+                num_randomizations=1,
+            )
+        else:
+            ctrl = BootstrappedPredictiveSampling(
+                policy,
+                observation_fn=env.get_obs,
+                num_policy_samples=args.num_policy_samples,
+                warm_start_level=args.warm_start_level,
+                task=env.task,
+                num_samples=args.num_samples,
+                noise_level=args.noise_level,
+            )
+        mj_data = make_initial_data()
+        run_sampling_interactive(env, ctrl, mj_data, frequency=50)
+
+    elif args.task == "spc":
+        # Run plain sampling-based MPC before involving the learned policy.
+        ctrl = make_controller()
         mj_data = make_initial_data()
         run_sampling_interactive(env, ctrl, mj_data, frequency=50)
 

@@ -1,0 +1,46 @@
+{
+  "summaries": [
+    {
+      "divergence_rate": 0.0,
+      "elapsed_sec": 26.592068105999715,
+      "episodes": 10.0,
+      "max_solve_time": 18.996211775998745,
+      "mean_control_delta_sum": 17.627884389873778,
+      "mean_final_distance": 0.0242220193513012,
+      "mean_min_distance": 0.0242220193513012,
+      "mean_path_length": 0.11943300486322528,
+      "mean_reached_at": 39.0,
+      "mean_solve_time": 0.20192181999997882,
+      "robot": "franka",
+      "success_rate": 1.0
+    },
+    {
+      "divergence_rate": 0.0,
+      "elapsed_sec": 33.49926107899955,
+      "episodes": 10.0,
+      "max_solve_time": 11.718028844999935,
+      "mean_control_delta_sum": 19.679337043534474,
+      "mean_final_distance": 0.03410590852455553,
+      "mean_min_distance": 0.03442946717858823,
+      "mean_path_length": 0.10210771768435518,
+      "mean_reached_at": 83.0,
+      "mean_solve_time": 0.09993417331643306,
+      "robot": "lite6",
+      "success_rate": 0.3
+    },
+    {
+      "divergence_rate": 0.0,
+      "elapsed_sec": 32.18318291899959,
+      "episodes": 10.0,
+      "max_solve_time": 16.288954404000833,
+      "mean_control_delta_sum": 21.618855206928355,
+      "mean_final_distance": 0.02638077891892828,
+      "mean_min_distance": 0.02638077891892828,
+      "mean_path_length": 0.11430686470579692,
+      "mean_reached_at": 68.5,
+      "mean_solve_time": 0.3153856794898719,
+      "robot": "ur5e",
+      "success_rate": 1.0
+    }
+  ]
+}

@@ -14,6 +14,7 @@ from tensorboardX import SummaryWriter
 from gpc.augmented import PACParams, PolicyAugmentedController
 from gpc.envs import SimulatorState, TrainingEnv
 from gpc.policy import Policy
+from gpc.testing import _warm_start_controller_params
 
 Params = Any
 
@@ -53,6 +54,10 @@ def simulate_episode(
 
     # Set the initial sampling-based controller parameters
     psi = ctrl.init_params()
+    psi = _warm_start_controller_params(
+        psi,
+        jnp.tile(env.task.home_ctrl, (env.task.planning_horizon, 1)),
+    )
     psi = psi.replace(base_params=psi.base_params.replace(rng=ctrl_rng))
 
     def _scan_fn(
@@ -65,11 +70,22 @@ def simulate_episode(
         # TODO: consider warm-starting the policy
         y = env._get_observation(x)
         rng, policy_rng, explore_rng = jax.random.split(psi.base_params.rng, 3)
-        policy_rngs = jax.random.split(policy_rng, ctrl.num_policy_samples)
-        warm_start_level = 0.0
-        Us = jax.vmap(policy.apply, in_axes=(0, None, 0, None))(
-            U, y, policy_rngs, warm_start_level
-        )
+        if ctrl.num_policy_samples > 0:
+            policy_rngs = jax.random.split(
+                policy_rng, ctrl.num_policy_samples
+            )
+            warm_start_level = 0.0
+            Us = jax.vmap(policy.apply, in_axes=(0, None, 0, None))(
+                U, y, policy_rngs, warm_start_level
+            )
+        else:
+            Us = jnp.zeros(
+                (
+                    0,
+                    env.task.planning_horizon,
+                    env.task.model.nu,
+                )
+            )
 
         # Place the samples into the predictive control parameters so they
         # can be used in the predictive control update
@@ -86,17 +102,23 @@ def simulate_episode(
         # ctrl.num_policy_samples rollouts are from the policy.
         # TODO: consider logging something more informative
         costs = jnp.sum(rollouts.costs, axis=1)
-        spc_best_idx = jnp.argmin(costs[: -ctrl.num_policy_samples])
-        policy_best_idx = (
-            jnp.argmin(costs[-ctrl.num_policy_samples :])
-            + costs.shape[0]
-            - ctrl.num_policy_samples
-        )
+        if ctrl.num_policy_samples > 0:
+            spc_costs = costs[: -ctrl.num_policy_samples]
+            policy_costs = costs[-ctrl.num_policy_samples :]
+            policy_best_idx = (
+                jnp.argmin(policy_costs)
+                + costs.shape[0]
+                - ctrl.num_policy_samples
+            )
+            policy_best = costs[policy_best_idx]
+        else:
+            spc_costs = costs
+            policy_best = jnp.inf
+        spc_best_idx = jnp.argmin(spc_costs)
         spc_best = costs[spc_best_idx]
-        policy_best = costs[policy_best_idx]
 
         # Step the simulation
-        if strategy == "policy":
+        if strategy == "policy" and ctrl.num_policy_samples > 0:
             u = Us[0, 0]
         elif strategy == "best":
             u = U_star[0]
@@ -279,6 +301,11 @@ def train(  # noqa: PLR0915 this is a long function, don't limit to 50 lines
 
     """
     rng = jax.random.key(0)
+    if num_policy_samples == 0 and strategy == "policy":
+        raise ValueError(
+            "--strategy policy requires --num-policy-samples to be positive. "
+            "Use --strategy best for teacher-only MPPI/SPC data collection."
+        )
 
     # Check that the task has finite input bounds
     assert jnp.all(jnp.isfinite(env.task.u_min))

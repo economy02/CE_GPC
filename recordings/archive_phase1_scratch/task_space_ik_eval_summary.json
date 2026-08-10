@@ -1,0 +1,17 @@
+{
+  "summaries": [
+    {
+      "divergence_rate": 0.0,
+      "elapsed_sec": 0.5420175220006058,
+      "episodes": 1.0,
+      "mean_control_delta_sum": 3.1105461643549868,
+      "mean_final_distance": 0.028606696008040673,
+      "mean_initial_distance": 0.1315711327569099,
+      "mean_min_distance": 0.028606696008040673,
+      "mean_path_length": 0.14479797124053537,
+      "mean_reached_at": 67.0,
+      "robot": "franka",
+      "success_rate": 1.0
+    }
+  ]
+}

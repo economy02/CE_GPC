@@ -1,0 +1,20 @@
+{
+  "summaries": [
+    {
+      "both_success_rate": 0.9,
+      "divergence_rate": 0.0,
+      "elapsed_sec": 45.133714301999134,
+      "episodes": 10.0,
+      "goal_success_rate": 0.9,
+      "mean_control_delta_sum": 29.274487549825057,
+      "mean_final_goal_distance": 0.03772653256961177,
+      "mean_goal_reached_at": 50.111111111111114,
+      "mean_min_goal_distance": 0.03683604228874894,
+      "mean_min_waypoint_distance": 0.020479534271252244,
+      "mean_path_length": 0.22078475769755687,
+      "mean_solve_time": 0.2403725207647301,
+      "robot": "franka",
+      "waypoint_success_rate": 1.0
+    }
+  ]
+}

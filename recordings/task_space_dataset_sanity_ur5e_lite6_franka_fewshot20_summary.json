@@ -1,0 +1,29 @@
+{
+  "franka": {
+    "mean_final_distance": 0.05932207778096199,
+    "mean_goal_cosine": 0.9280246496200562,
+    "mean_improvement": 0.03774763643741608,
+    "mean_start_distance": 0.09706971049308777,
+    "positive_improvement_fraction": 1.0,
+    "samples": 32,
+    "success_fraction": 1.0
+  },
+  "lite6": {
+    "mean_final_distance": 0.0748264417052269,
+    "mean_goal_cosine": 0.8205796480178833,
+    "mean_improvement": 0.009888906963169575,
+    "mean_start_distance": 0.0847153514623642,
+    "positive_improvement_fraction": 0.9968354430379747,
+    "samples": 316,
+    "success_fraction": 1.0
+  },
+  "ur5e": {
+    "mean_final_distance": 0.061275217682123184,
+    "mean_goal_cosine": 0.8865266442298889,
+    "mean_improvement": 0.017273036763072014,
+    "mean_start_distance": 0.07854825258255005,
+    "positive_improvement_fraction": 1.0,
+    "samples": 288,
+    "success_fraction": 1.0
+  }
+}

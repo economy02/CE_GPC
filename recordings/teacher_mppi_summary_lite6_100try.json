@@ -1,0 +1,21 @@
+{
+  "summaries": [
+    {
+      "divergence_rate": 0.0,
+      "episodes": 20.0,
+      "max_batch_solve_time": 1.56240747174196,
+      "max_solve_time": 1.56240747174196,
+      "mean_best_cost": 6.275726521015168,
+      "mean_control_delta_sum": 14.529373794607817,
+      "mean_final_distance": 0.04600648139603436,
+      "mean_initial_distance": 0.09710058309137821,
+      "mean_min_distance": 0.04600648139603436,
+      "mean_path_length": 0.06355443389438734,
+      "mean_reached_at": 72.1,
+      "mean_solve_time": 0.5844910830168359,
+      "robot": "lite6",
+      "success_rate": 1.0,
+      "total_replans": 300.0
+    }
+  ]
+}

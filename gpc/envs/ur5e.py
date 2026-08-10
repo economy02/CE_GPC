@@ -19,7 +19,7 @@ class UR5eTask(Task):
     def __init__(
         self,
         model_path: str | Path,
-        planning_horizon: int = 10,
+        planning_horizon: int = 20,
         sim_steps_per_control_step: int = 1,
     ) -> None:
         """Load the MuJoCo model and initialize the task interface."""
@@ -51,17 +51,18 @@ class UR5eTask(Task):
         near_target = jnp.exp(-jnp.square(distance / 0.06))
 
         position_cost = 170.0 * jnp.sum(jnp.square(position_err))
+        position_cost += 22.0 * distance
         posture_cost = 0.08 * jnp.sum(jnp.square(posture_err))
-        velocity_cost = (0.02 + 0.22 * near_target) * jnp.sum(
+        velocity_cost = (0.03 + 0.38 * near_target) * jnp.sum(
             jnp.square(state.qvel)
         )
-        control_cost = (0.003 + 0.012 * near_target) * jnp.sum(
+        control_cost = (0.01 + 0.02 * near_target) * jnp.sum(
             jnp.square(control_err)
         )
         return (
             position_cost
             + posture_cost
-            + 2.0 * joint_limit_cost
+            + 4.0 * joint_limit_cost
             + velocity_cost
             + control_cost
         )
@@ -69,7 +70,8 @@ class UR5eTask(Task):
     def terminal_cost(self, state: mjx.Data) -> jax.Array:
         """Penalize terminal target error."""
         position_err = self._get_position_err(state)
-        return 350.0 * jnp.sum(jnp.square(position_err))
+        distance = jnp.linalg.norm(position_err)
+        return 750.0 * jnp.sum(jnp.square(position_err)) + 60.0 * distance
 
     def _get_position_err(self, state: mjx.Data) -> jax.Array:
         """Position of the end-effector relative to the target."""
@@ -84,7 +86,9 @@ class UR5eEnv(TrainingEnv):
         self,
         episode_length: int,
         model_path: str | Path | None = None,
+        planning_horizon: int = 20,
         target_pos: Sequence[float] = (-0.10, 0.45, 0.50),
+        target_offset: Sequence[float] | None = None,
         waypoints: Sequence[Sequence[float]] | None = None,
         goal_interval: int = 75,
         random_targets: bool = False,
@@ -94,6 +98,8 @@ class UR5eEnv(TrainingEnv):
         target_radius_min: float = 0.07,
         target_radius_max: float = 0.16,
         target_jitter: float = 0.02,
+        qpos_noise_scale: float = 0.05,
+        qvel_noise_scale: float = 0.02,
         success_radius: float = 0.03,
         success_hold_steps: int = 20,
     ) -> None:
@@ -106,6 +112,15 @@ class UR5eEnv(TrainingEnv):
                 / "scene.xml"
             )
 
+        super().__init__(
+            task=UR5eTask(
+                model_path=model_path, planning_horizon=planning_horizon
+            ),
+            episode_length=episode_length,
+        )
+        if target_offset is not None:
+            target_pos = self.home_eef_pos() + jnp.array(target_offset)
+            waypoints = None
         if waypoints is None:
             waypoints = [target_pos]
         self.waypoints = jnp.array(waypoints)
@@ -118,12 +133,19 @@ class UR5eEnv(TrainingEnv):
         self.target_radius_min = target_radius_min
         self.target_radius_max = target_radius_max
         self.target_jitter = target_jitter
+        self.qpos_noise_scale = qpos_noise_scale
+        self.qvel_noise_scale = qvel_noise_scale
         self.success_radius = success_radius
         self.success_hold_steps = success_hold_steps
-        super().__init__(
-            task=UR5eTask(model_path=model_path),
-            episode_length=episode_length,
-        )
+
+    def home_eef_pos(self) -> jax.Array:
+        """Return the home-pose end-effector position."""
+        data = mujoco.MjData(self.task.mj_model)
+        data.qpos[:] = self.task.home_qpos
+        data.qvel[:] = 0.0
+        data.ctrl[:] = self.task.home_ctrl
+        mujoco.mj_forward(self.task.mj_model, data)
+        return jnp.array(data.site_xpos[self.task.eef_site_id])
 
     def sample_target(self, rng: jax.Array) -> jax.Array:
         """Sample a target from directional offsets around home."""
@@ -166,15 +188,15 @@ class UR5eEnv(TrainingEnv):
         qpos_noise = jax.random.uniform(
             pos_rng,
             self.task.home_qpos.shape,
-            minval=-0.05,
-            maxval=0.05,
+            minval=-self.qpos_noise_scale,
+            maxval=self.qpos_noise_scale,
         )
         qpos = self.task.home_qpos + qpos_noise
         qvel = jax.random.uniform(
             vel_rng,
             (self.task.model.nv,),
-            minval=-0.02,
-            maxval=0.02,
+            minval=-self.qvel_noise_scale,
+            maxval=self.qvel_noise_scale,
         )
         target = jax.lax.cond(
             self.random_targets,
@@ -188,6 +210,7 @@ class UR5eEnv(TrainingEnv):
         return data.replace(
             qpos=qpos,
             qvel=qvel,
+            ctrl=self.task.home_ctrl,
             mocap_pos=mocap_pos,
             mocap_quat=mocap_quat,
         )
